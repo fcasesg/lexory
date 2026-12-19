@@ -6,14 +6,14 @@ export interface WordProgress {
   memory: Memory
   /** The exercise used last time, so the next one is different. */
   last: Exercise
-  /** Earned level, before fading. Missing on words saved by older versions. */
-  level?: Strength
   /** Typed correctly from memory, without a hint. */
   typed?: boolean
   /** Used in the person's own sentence, and rated as gone well. */
   said?: boolean
-  /** Level lost to a miss. A right answer on a later day wins it back. */
-  lost?: { level: Strength; day: string }
+  /** The first two different days with a right answer. */
+  rightDays?: string[]
+  /** Levels lost to misses. Each right answer wins one back. */
+  drops?: number
 }
 export interface Progress {
   goal: number
@@ -41,17 +41,26 @@ export const emptyProgress = (): Progress => ({ goal: 5, goalAt: 0, words: {}, k
 export const isKnown = (p: Progress, word: string) => p.known[word]?.on ?? false
 
 const LEVELS: Strength[] = ['weak', 'mid', 'strong']
-const MID_DAYS = 7
-const STRONG_DAYS = 21
 const FADING = 0.8
-const below = (s: Strength): Strength => LEVELS[Math.max(0, LEVELS.indexOf(s) - 1)]
-const higher = (a: Strength, b: Strength): Strength => (LEVELS.indexOf(a) >= LEVELS.indexOf(b) ? a : b)
 
-/** Moving up takes both a lasting memory and proof that the word was produced. */
-function earned(w: WordProgress): Strength {
-  const days = w.memory.stability
-  if (days >= STRONG_DAYS && w.typed && w.said) return 'strong'
-  return days >= MID_DAYS && w.typed ? 'mid' : 'weak'
+/** Fills in what older versions did not save. A memory of two days or more means it was right before. */
+export function upgrade(w: WordProgress): WordProgress {
+  if (w.rightDays) return w
+  const { memory, last, typed, said } = w
+  const right = memory.stability >= 2 && memory.last_review
+  return { memory, last, typed: !!typed, said: !!said, drops: 0, rightDays: right ? [dayKey(new Date(memory.last_review!))] : [] }
+}
+
+/** What the person has shown they can do: 0 weak, 1 mid, 2 strong. */
+function earned(w: WordProgress): number {
+  const days = w.rightDays!.length
+  return days >= 2 && w.typed && w.said ? 2 : days >= 1 ? 1 : 0
+}
+
+/** Level after misses, before fading. */
+export const baseLevel = (w: WordProgress): Strength => {
+  const u = upgrade(w)
+  return LEVELS[Math.max(0, earned(u) - u.drops!)]
 }
 
 /** True once there is less than an 80% chance the word is still remembered. */
@@ -59,16 +68,14 @@ export const isFading = (w: WordProgress, now: Date): boolean =>
   scheduler.get_retrievability(w.memory, now, false) < FADING
 
 /** The level to show. A word left too long shows one level lower until its next good review. */
-export function strengthOf(w: WordProgress, now: Date): Strength {
-  const level = w.level ?? 'weak'
-  return isFading(w, now) ? below(level) : level
-}
+export const strengthOf = (w: WordProgress, now: Date): Strength =>
+  LEVELS[Math.max(0, LEVELS.indexOf(baseLevel(w)) - (isFading(w, now) ? 1 : 0))]
 
-/** The exercise that is the only thing between this word and its next level. */
-export function missingProof(w: WordProgress): Exercise | null {
-  if (w.memory.stability >= MID_DAYS && !w.typed) return 'gap'
-  if (w.memory.stability >= STRONG_DAYS && !w.said) return 'say'
-  return null
+/** Exercises a word still needs to become strong: typing first, then speaking. */
+export function missingProofs(w: WordProgress): Exercise[] {
+  const u = upgrade(w)
+  if (!u.rightDays!.length) return []
+  return [...(u.typed ? [] : ['gap' as const]), ...(u.said ? [] : ['say' as const])]
 }
 
 export const practisedOn = (p: Progress, day: string): number =>
@@ -76,13 +83,14 @@ export const practisedOn = (p: Progress, day: string): number =>
 
 /**
  * Spreads the four exercises evenly over a round, avoiding each word's last one.
- * A word that only lacks its proof gets that exercise, up to two of a kind per round.
+ * A word that still needs typing or speaking gets that first, up to two of each per round.
  */
 function mix(p: Progress, words: string[], shuffle: Shuffle): Step[] {
   const used: Record<Exercise, number> = { guess: 0, gap: 0, choice: 0, say: 0 }
   return words.map((word) => {
-    const proof = p.words[word] && missingProof(p.words[word])
-    if (proof && used[proof] < 2) {
+    const w = p.words[word]
+    const proof = w && missingProofs(w).find((e) => e !== w.last && used[e] < 2)
+    if (proof) {
       used[proof]++
       return { kind: proof, word }
     }
@@ -124,25 +132,23 @@ export const learned = (p: Progress, deck: string[]): string[] => deck.filter((w
 export function record(
   p: Progress, word: string, kind: Exercise, result: Result, now: Date, proved = result === 'right',
 ): Progress {
-  const old = p.words[word]
+  const old = p.words[word] && upgrade(p.words[word])
   const { card: memory } = scheduler.next(old?.memory ?? createEmptyCard(now), now, GRADES[result])
   const next: WordProgress = {
     memory,
     last: kind,
     typed: Boolean(old?.typed || (kind === 'gap' && proved)),
     said: Boolean(old?.said || (kind === 'say' && proved)),
+    rightDays: old?.rightDays ?? [],
+    drops: old?.drops ?? 0,
   }
-  if (result === 'wrong') {
-    const shown = old ? strengthOf(old, now) : 'weak'
-    next.level = below(shown)
-    if (shown !== 'weak') next.lost = { level: shown, day: dayKey(now) }
-    else if (old?.lost) next.lost = { ...old.lost, day: dayKey(now) }
-  } else {
-    const won = result === 'right' && old?.lost && old.lost.day < dayKey(now)
-    next.level = higher(old?.level ?? 'weak', won ? old.lost!.level : 'weak')
-    // On the day of a miss the word stays down, however often it is practised.
-    if (old?.lost && !won) next.lost = old.lost
-    else next.level = higher(next.level, earned(next))
+  if (proved) {
+    next.rightDays = [...new Set([...next.rightDays!, dayKey(now)])].slice(0, 2)
+    next.drops = Math.max(0, next.drops! - 1)
+  } else if (result === 'wrong') {
+    // One level below what was showing, so a fading word moves too.
+    // Even a first miss counts, in case another device had it right before.
+    next.drops = Math.min(Math.max(1, earned(next)), next.drops! + (old && isFading(old, now) ? 2 : 1))
   }
   return checkGoal({ ...p, words: { ...p.words, [word]: next } }, now)
 }

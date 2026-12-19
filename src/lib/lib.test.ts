@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mergeProgress, sameProgress } from './merge'
 import { createSyncer } from './syncer'
 import { choiceOptions, deck, definitionOptions, shuffle, splitAround, usesWord } from './deck'
-import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, missingProof, strengthOf, type Progress, type WordProgress } from './schedule'
+import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, strengthOf, type Exercise, type Progress, type Result, type WordProgress } from './schedule'
 import { dayKey, streak } from './streak'
 
 const same = <T,>(a: T[]) => a
@@ -92,82 +92,65 @@ describe('scheduling', () => {
 })
 
 describe('strength', () => {
-  const now = day(40)
-  const word = (stability: number, extra: Partial<WordProgress> = {}): Progress => {
-    const p = record(emptyProgress(), 'teem', 'guess', 'right', day(39))
-    return { ...p, words: { teem: { ...p.words.teem, memory: { ...p.words.teem.memory, stability }, ...extra } } }
-  }
-  const level = (p: Progress, at = now) => strengthOf(p.words.teem, at)
-  const both = { typed: true, said: true }
+  type Do = [Exercise, Result, number, boolean?]
+  const play = (...steps: Do[]) =>
+    steps.reduce((p, [kind, result, d, proved]) => record(p, 'teem', kind, result, day(d), proved), emptyProgress())
+  const level = (d: number, ...steps: Do[]) => strengthOf(play(...steps).words.teem, day(d))
+  const strong: Do[] = [['gap', 'right', 1], ['say', 'right', 3]]
 
-  it('stays weak on recognition alone, however well remembered', () => {
-    let p = emptyProgress()
-    let at = day(1)
-    for (let i = 0; i < 6; i++) {
-      p = record(p, 'teem', i % 2 ? 'choice' : 'guess', 'right', at)
-      at = new Date(p.words.teem.memory.due)
-    }
-    expect(p.words.teem.memory.stability).toBeGreaterThan(21)
-    expect(strengthOf(p.words.teem, new Date(p.words.teem.memory.last_review!))).toBe('weak')
-    expect(missingProof(p.words.teem)).toBe('gap')
+  it('moves to mid on the first right answer, in any exercise', () => {
+    for (const e of ['guess', 'gap', 'choice', 'say'] as const) expect(level(1, [e, 'right', 1])).toBe('mid')
   })
-  it('needs typing for mid, and also a sentence for strong', () => {
-    expect(level(record(word(10), 'teem', 'gap', 'helped', now))).toBe('weak')
-    const mid = record(word(30), 'teem', 'gap', 'right', now)
-    expect(level(mid)).toBe('mid')
-    expect(missingProof(mid.words.teem)).toBe('say')
-    expect(level(record(mid, 'teem', 'say', 'helped', day(45)), day(45))).toBe('mid')
-    expect(level(record(mid, 'teem', 'say', 'right', day(45), false), day(45))).toBe('mid')
-    expect(level(record(mid, 'teem', 'say', 'right', day(45)), day(45))).toBe('strong')
+  it('stays weak after a miss, a hint, or a sentence without the word', () => {
+    expect(level(1, ['guess', 'wrong', 1])).toBe('weak')
+    expect(level(1, ['guess', 'helped', 1])).toBe('weak')
+    expect(level(2, ['guess', 'wrong', 1], ['gap', 'wrong', 2], ['guess', 'right', 2])).toBe('mid')
+    expect(level(1, ['say', 'right', 1, false])).toBe('weak')
   })
-  it('needs a lasting memory as well as proof', () => {
-    let p = record(emptyProgress(), 'teem', 'gap', 'right', day(1))
-    p = record(p, 'teem', 'say', 'right', day(1))
-    expect(level(p, day(1))).toBe('weak')
+  it('needs typing, speaking and two different days for strong', () => {
+    expect(level(3, ...strong)).toBe('strong')
+    expect(level(1, ['gap', 'right', 1], ['say', 'right', 1])).toBe('mid')
+    expect(level(2, ['gap', 'right', 1], ['say', 'right', 1], ['guess', 'right', 2])).toBe('strong')
+    expect(level(5, ['guess', 'right', 1], ['choice', 'right', 3], ['guess', 'right', 5])).toBe('mid')
+    expect(level(3, ['gap', 'helped', 1], ['say', 'right', 3])).toBe('mid')
   })
-  it('drops one level on a miss and wins it back only on a later day', () => {
-    const strong = word(40, { ...both, level: 'strong' })
-    const missed = record(strong, 'teem', 'guess', 'wrong', now)
-    expect(level(missed)).toBe('mid')
-    const same = record(missed, 'teem', 'gap', 'right', now)
-    expect(level(same)).toBe('mid')
-    expect(level(record(same, 'teem', 'choice', 'right', day(41)), day(41))).toBe('strong')
-  })
-  it('two misses drop two levels', () => {
-    const once = record(word(40, { ...both, level: 'strong' }), 'teem', 'guess', 'wrong', now)
-    expect(level(record(once, 'teem', 'gap', 'wrong', day(41)), day(41))).toBe('weak')
+  it('drops one level per miss, and each right answer wins one back, even the same day', () => {
+    expect(level(4, ...strong, ['guess', 'wrong', 4])).toBe('mid')
+    expect(level(4, ...strong, ['guess', 'wrong', 4], ['choice', 'right', 4])).toBe('strong')
+    expect(level(4, ...strong, ['guess', 'wrong', 4], ['choice', 'helped', 4])).toBe('mid')
+    expect(level(5, ...strong, ['guess', 'wrong', 4], ['choice', 'wrong', 5])).toBe('weak')
+    expect(level(6, ...strong, ['guess', 'wrong', 4], ['choice', 'wrong', 5], ['guess', 'right', 6])).toBe('mid')
   })
   it('fades one level when left too long, and one good review restores it', () => {
-    const strong = word(21, { ...both, level: 'strong' })
-    const late = day(400)
-    expect(level(strong)).toBe('strong')
-    expect(level(strong, late)).toBe('mid')
-    expect(level(record(strong, 'teem', 'guess', 'right', late), late)).toBe('strong')
+    expect(level(900, ...strong)).toBe('mid')
+    expect(level(900, ...strong, ['guess', 'right', 900])).toBe('strong')
+    expect(level(900, ...strong, ['guess', 'wrong', 900])).toBe('weak')
   })
-  it('reviews ask for the missing proof', () => {
-    expect(buildReview(word(10), ['teem'], shuffle)[0].kind).toBe('gap')
-    expect(buildReview(word(30, { typed: true, level: 'mid' }), ['teem'], shuffle)[0].kind).toBe('say')
+  it('practice brings typing and speaking first', () => {
+    const next = (...s: Do[]) => buildReview(play(...s), ['teem'], shuffle)[0].kind
+    expect(next(['guess', 'right', 1])).toBe('gap')
+    expect(next(['gap', 'right', 1])).toBe('say')
+    expect(next(['guess', 'right', 1], ['gap', 'helped', 3])).toBe('say')
   })
   it('keeps rounds varied even when every word needs the same proof', () => {
-    const one = word(10).words.teem
+    const one = play(['guess', 'right', 1]).words.teem
     const p = { ...emptyProgress(), words: Object.fromEntries(words.slice(0, 5).map((w) => [w, one])) }
     for (let i = 0; i < 100; i++) {
       expect(new Set(buildReview(p, words.slice(0, 5), shuffle).map((x) => x.kind)).size).toBeGreaterThanOrEqual(3)
     }
   })
-  it('reads words saved before levels existed', () => {
-    const { level: _, typed: __, said: ___, ...old } = word(40).words.teem
-    expect(strengthOf(JSON.parse(JSON.stringify(old)), now)).toBe('weak')
+  it('gives credit for words practised in earlier versions', () => {
+    const old = (r: Result) => {
+      const { memory, last } = play(['guess', r, 1]).words.teem
+      return JSON.parse(JSON.stringify({ memory, last, level: 'weak' })) as WordProgress
+    }
+    expect(strengthOf(old('right'), day(1))).toBe('mid')
+    expect(strengthOf(old('wrong'), day(1))).toBe('weak')
   })
-  it('keeps proofs from both devices', () => {
-    const a = record(emptyProgress(), 'teem', 'gap', 'right', day(1))
-    const b = record(emptyProgress(), 'teem', 'say', 'right', day(2))
-    for (const m of [mergeProgress(a, b), mergeProgress(b, a)]) expect(m.words.teem).toMatchObject(both)
-  })
-  it('cannot be rushed by repeating a word all day', () => {
-    let p = emptyProgress()
-    for (let i = 0; i < 10; i++) p = record(p, 'teem', 'guess', 'right', day(1))
-    expect(strengthOf(p.words.teem, day(1))).toBe('weak')
+  it('adds up what was proved on two devices', () => {
+    const a = play(['gap', 'right', 1])
+    const b = play(['say', 'right', 2])
+    for (const m of [mergeProgress(a, b), mergeProgress(b, a)]) expect(strengthOf(m.words.teem, day(2))).toBe('strong')
   })
   it('review rounds take the weakest words', () => {
     let p = emptyProgress()
@@ -184,7 +167,8 @@ describe('two devices', () => {
     const m = mergeProgress(phone, laptop)
     expect(sameProgress(m, mergeProgress(laptop, phone))).toBe(true)
     expect(sameProgress(m, mergeProgress(m, phone))).toBe(true)
-    expect(m.words.teem).toEqual(laptop.words.teem)
+    expect(m.words.teem).toMatchObject({ memory: laptop.words.teem.memory, last: 'gap', rightDays: [key(1)] })
+    expect(strengthOf(m.words.teem, day(2))).toBe('weak')
     expect(m.words.coax).toEqual(phone.words.coax)
     expect(m.known.feign.on).toBe(true)
     expect(m.goal).toBe(10)

@@ -1,26 +1,26 @@
 import { useState } from 'react'
 import { Listen } from '../components/Listen'
 import { cardFor, deck } from '../lib/deck'
-import { isFading, isKnown, learned, missingProof, strengthOf, type Progress, type Strength, type WordProgress } from '../lib/schedule'
+import { baseLevel, isFading, isKnown, learned, missingProofs, strengthOf, type Progress, type Strength, type WordProgress, upgrade } from '../lib/schedule'
 
 const names = deck.map((c) => c.word)
 const LEVELS: { id: Strength; label: string; note: string }[] = [
-  { id: 'weak', label: 'Weak', note: 'New, missed or fading words' },
-  { id: 'mid', label: 'Mid', note: 'You have typed these from memory' },
-  { id: 'strong', label: 'Strong', note: 'You have typed these and used them yourself' },
+  { id: 'weak', label: 'Weak', note: 'Not right yet, missed or fading' },
+  { id: 'mid', label: 'Mid', note: 'You have got these right' },
+  { id: 'strong', label: 'Strong', note: 'You have typed and said these, over different days' },
 ]
 
 /** What would move this word up. */
 function nextStep(w: WordProgress, now: Date): string {
-  const level = w.level ?? 'weak'
+  const { drops, rightDays } = upgrade(w)
+  const level = baseLevel(w)
   if (isFading(w, now)) return level === 'weak' ? 'Fading. Time for a review.' : `Fading. One good review makes it ${level} again.`
-  if (w.lost) return `Get it right on another day to make it ${w.lost.level} again.`
+  if (!rightDays!.length) return 'Get it right once without a hint to make it mid.'
+  if (drops) return `Missed. Get it right next time to make it ${level === 'weak' ? 'mid' : 'strong'} again.`
   if (level === 'strong') return 'Nothing left to do. Reviews keep it here.'
-  const goal = level === 'weak' ? 'mid' : 'strong'
-  const proof = missingProof(w)
-  if (proof === 'gap') return `Type it once without a hint to make it ${goal}.`
-  if (proof === 'say' && goal === 'strong') return 'Say it once in your own sentence to make it strong.'
-  return `Keep reviewing it over the coming days to make it ${goal}.`
+  const todo = missingProofs(w).map((e) => (e === 'gap' ? 'type it without a hint' : 'say it in your own sentence'))
+  if (!todo.length) return 'Get it right on another day to make it strong.'
+  return `To make it strong, ${todo.join(' and ')}${rightDays!.length < 2 ? ', with a right answer on another day' : ''}.`
 }
 
 interface Props {

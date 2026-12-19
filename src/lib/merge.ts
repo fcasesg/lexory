@@ -1,4 +1,4 @@
-import type { Progress, WordProgress } from './schedule'
+import { upgrade, type Progress, type WordProgress } from './schedule'
 
 const time = (w: WordProgress) => (w.memory.last_review ? +new Date(w.memory.last_review) : 0)
 
@@ -7,12 +7,18 @@ function mergeMaps<T>(a: Record<string, T>, b: Record<string, T>, at: (v: T) => 
   return Object.fromEntries(keys.map((k) => [k, !b[k] || (a[k] && at(a[k]) >= at(b[k])) ? a[k] : b[k]]))
 }
 
-/** The latest practice wins, but a proof earned on either device is kept. */
+/** The latest practice wins, but anything proved on either device is kept. */
 function mergeWords(a: Progress['words'], b: Progress['words']): Progress['words'] {
   const words = mergeMaps(a, b, time)
-  return Object.fromEntries(Object.entries(words).map(([k, w]) => [k, {
-    ...w, typed: Boolean(a[k]?.typed || b[k]?.typed), said: Boolean(a[k]?.said || b[k]?.said),
-  }]))
+  return Object.fromEntries(Object.entries(words).map(([k, w]) => {
+    const both = [a[k], b[k]].filter(Boolean).map(upgrade)
+    return [k, {
+      ...upgrade(w),
+      typed: both.some((x) => x.typed),
+      said: both.some((x) => x.said),
+      rightDays: [...new Set(both.flatMap((x) => x.rightDays!))].sort().slice(0, 2),
+    }]
+  }))
 }
 
 /** Combines two devices. For each word the latest practice wins, and no goal day is ever lost. */
