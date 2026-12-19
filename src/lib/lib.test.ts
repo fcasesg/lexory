@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mergeProgress, sameProgress } from './merge'
 import { createSyncer } from './syncer'
-import { ALIKE, cardFor, choiceOptions, deck, definitionOptions, shuffle, splitAround, startWith, usesWord } from './deck'
+import { ALIKE, cardFor, choiceOptions, deck, definitionOptions, shuffle, sortOf, splitAround, startWith, usesWord } from './deck'
 import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, strengthOf, type Exercise, type Progress, type Result, type WordProgress } from './schedule'
 import { dayKey, streak } from './streak'
 
@@ -59,14 +59,16 @@ describe('scheduling', () => {
       expect(new Set(kinds(r)).size).toBe(3)
     }
   })
-  it('mixes at least three kinds of exercise in a review round, and never repeats a word the same way', () => {
-    let p = emptyProgress()
-    for (const w of words.slice(0, 6)) p = record(p, w, 'guess', 'wrong', day(1))
-    for (let i = 0; i < 200; i++) {
-      const r = buildRound(p, words, day(9), shuffle)
-      expect(r).toHaveLength(5)
-      expect(new Set(kinds(r)).size).toBe(3)
-      expect(kinds(r)).not.toContain('guess')
+  it('mixes the exercises in a review round, and never repeats a word the same way', () => {
+    for (const [result, least] of [['right', 3], ['wrong', 2]] as const) {
+      let p = emptyProgress()
+      for (const w of words.slice(0, 6)) p = record(p, w, 'guess', result, day(1))
+      for (let i = 0; i < 200; i++) {
+        const r = buildRound(p, words, day(9), shuffle)
+        expect(r).toHaveLength(5)
+        expect(new Set(kinds(r)).size).toBeGreaterThanOrEqual(least)
+        expect(kinds(r)).not.toContain('guess')
+      }
     }
   })
   it('leaves out known words until they are put back', () => {
@@ -152,15 +154,11 @@ describe('strength', () => {
     expect(play(['say', 'right', 1], ['say', 'right', 3]).words.teem.said).toBe(true)
     expect(play(['gap', 'right', 1], ['say', 'helped', 3, false]).words.teem.said).toBe(false)
   })
-  it('hides the word in speaking only after it has been right before', () => {
-    const say = (p: Progress) => {
-      for (;;) {
-        const s = buildReview(p, ['teem'], shuffle)[0]
-        if (s.kind === 'say') return s.recall
-      }
-    }
-    expect(say(play(['gap', 'right', 1]))).toBe(true)
-    expect(say(play(['guess', 'wrong', 1]))).toBeUndefined()
+  it('asks for speaking only once a word has been right before', () => {
+    const kinds = (p: Progress) => new Set(Array.from({ length: 200 }, () => buildReview(p, ['teem'], shuffle)[0].kind))
+    expect(kinds(play(['gap', 'right', 1])).has('say')).toBe(true)
+    expect(kinds(play(['guess', 'wrong', 1])).has('say')).toBe(false)
+    for (let i = 0; i < 200; i++) expect(buildRound(emptyProgress(), words, day(1), shuffle).some((s) => s.kind === 'say')).toBe(false)
   })
   it('adds up what was proved on two devices', () => {
     const a = play(['gap', 'right', 1])
@@ -270,6 +268,14 @@ describe('deck', () => {
   it('always offers three definitions, never of a near-synonym', () => {
     for (const c of deck) for (let i = 0; i < 20; i++) expect(new Set(definitionOptions(c)).size).toBe(3)
     for (let i = 0; i < 200; i++) expect(definitionOptions(cardFor('canny'))).not.toContain(cardFor('shrewd').definition)
+  })
+  it('takes wrong definitions from the same sort of word, with plenty to choose from', () => {
+    for (const c of deck) {
+      const seen = new Set(Array.from({ length: 60 }, () => definitionOptions(c)).flat())
+      const from = deck.filter((d) => seen.has(d.definition))
+      expect(from.every((d) => sortOf(d) === sortOf(c))).toBe(true)
+      expect(seen.size, c.word).toBeGreaterThanOrEqual(c.pos === 'adverb' ? 5 : 8)
+    }
   })
   it('starts with the harder words, then moves on to the rest', () => {
     const fresh = (p: Progress) => buildRound(p, words, day(1), shuffle, startWith).filter((s) => s.kind === 'new').map((s) => s.word)

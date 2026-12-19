@@ -3,6 +3,7 @@ import { consent, setConsent, track } from './lib/analytics'
 import { deck, shuffle, startWith } from './lib/deck'
 import { buildReview, buildRound, record, setGoal, setKnown, type Progress, type Step } from './lib/schedule'
 import { load, save } from './lib/store'
+import { useBars } from './lib/bars'
 import { setAtHome } from './lib/update'
 import { useAccount } from './lib/useAccount'
 import { Account } from './screens/Account'
@@ -23,6 +24,7 @@ export function App() {
   const account = useAccount(progress, setProgress)
   const hits = useRef(progress.hits.length)
 
+  useBars()
   useEffect(() => save(progress), [progress])
   useEffect(() => setAtHome(view.name === 'home'), [view.name])
   useEffect(() => {

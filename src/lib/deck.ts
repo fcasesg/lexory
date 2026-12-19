@@ -47,12 +47,15 @@ export const deck = [...harderDeck, ...readDeck(c2)]
 export const startWith: ReadonlySet<string> = new Set(harderDeck.map((c) => c.word))
 
 /** Words too close in meaning to be offered as wrong answers for each other. */
-export const ALIKE = [
-  ['canny', 'shrewd', 'wily'], ['chide', 'berate'], ['scowl', 'sneer', 'sulk'], ['gloat', 'jeer', 'sneer'],
-  ['abode', 'hovel'], ['tarry', 'dither'], ['mirth', 'rapture'], ['dour', 'crotchety'], ['throb', 'pang'],
-  ['wraith', 'fiend'], ['stoop', 'droop', 'wilt', 'cower'], ['sidle', 'scuttle'], ['nettle', 'galling', 'irksome'],
-  ['chicanery', 'probity'], ['waft', 'billow'], ['plight', 'pandemonium'],
-]
+export const ALIKE = `
+canny shrewd wily | insouciant nonchalant | crotchety fractious tetchy dour taciturn | fractious mercurial
+crestfallen forlorn bereft wistful hapless | uncouth gauche callow | callous haughty | ubiquitous rife
+galling irksome invidious | nascent inchoate | incongruous idiosyncratic quaint | quaint dainty | barren austere
+wanton pernicious | scant puny | chide berate remonstrate disparage chasten | jeer sneer gloat disparage
+scowl sneer sulk seethe fret brood | simper ingratiate feign | beseech coax mollify | beleaguer nettle | abhor eschew
+stoop droop wilt cower ebb | sidle scuttle | waft billow | abode hovel nook | cadre entourage | wraith fiend
+mirth rapture | pang qualm foreboding | conjecture fallacy | plight pandemonium | contumely chicanery
+`.trim().split(/[|\n]/).map((g) => g.trim().split(' '))
 const alike = (a: string, b: string) => ALIKE.some((g) => g.includes(a) && g.includes(b))
 
 export function shuffle<T>(items: T[]): T[] {
@@ -82,9 +85,23 @@ export function splitAround(sentence: string, word: string): [string, string, st
   return [sentence.slice(0, m.index), m[0], sentence.slice(m.index + m[0].length)]
 }
 
-/** The right definition plus two from other words of the same kind. */
+// Wrong answers come from words of the same sort, so they cannot be ruled out at a glance.
+// Anything not listed is an idea (nouns), a quality of things (adjectives) or a feeling or act (verbs).
+const SORTS = {
+  people: `cadre curmudgeon dowager entourage fiend linchpin seamstress seer sleuth wastrel wraith
+    callow canny crestfallen crotchety dashing deft dour garrulous giddy improvident insouciant mercurial pettifogging
+    shrewd smarmy smitten staunch uncouth wily callous fractious tetchy wistful gauche aghast averse bereft forlorn
+    hapless haughty indolent magnanimous nonchalant precocious taciturn`.split(/\s+/),
+  things: 'abode berth bivouac brim dais hearth hilt hovel knapsack nook sheath sinew skein soot tallow trough tureen'.split(' '),
+  movement: `baste billow bludgeon burnish crumple cull droop frolic hoard jut lurch prod purloin scuttle shroud sidle stoop
+    tarry throb trample twiddle waft whittle wilt cower teem ebb`.split(/\s+/),
+}
+export const sortOf = (card: Card): string =>
+  `${card.pos} ${Object.entries(SORTS).find(([, list]) => list.includes(card.word))?.[0] ?? 'other'}`
+
+/** The right definition plus two from other words of the same sort. */
 export function definitionOptions(card: Card): string[] {
-  const others = shuffle(deck.filter((c) => c.word !== card.word && c.pos === card.pos && !alike(c.word, card.word)))
+  const others = shuffle(deck.filter((c) => c.word !== card.word && sortOf(c) === sortOf(card) && !alike(c.word, card.word)))
   return shuffle([card, ...others.slice(0, 2)]).map((c) => c.definition)
 }
 

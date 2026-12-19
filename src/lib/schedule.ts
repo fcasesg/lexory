@@ -25,13 +25,7 @@ export interface Progress {
   /** Days on which the goal was reached. */
   hits: string[]
 }
-export interface Step {
-  kind: 'new' | Exercise
-  word: string
-  retry?: boolean
-  /** Speaking from memory: the word is hidden and has to be recalled. */
-  recall?: boolean
-}
+export interface Step { kind: 'new' | Exercise; word: string; retry?: boolean }
 export type Result = 'wrong' | 'helped' | 'right'
 export type Strength = 'weak' | 'mid' | 'strong'
 type Shuffle = <T>(a: T[]) => T[]
@@ -84,31 +78,29 @@ export function missingProofs(w: WordProgress): Exercise[] {
   return [...(u.typed ? [] : ['gap' as const]), ...(u.said ? [] : ['say' as const])]
 }
 
-/** The word is hidden in the speaking exercise once it has been right before. */
+/** Speaking hides the word, so it only comes up once the word has been right before. */
 const canRecall = (w?: WordProgress): boolean => Boolean(w && upgrade(w).rightDays!.length)
 
 export const practisedOn = (p: Progress, day: string): number =>
   Object.values(p.words).filter((w) => w.memory.last_review && dayKey(new Date(w.memory.last_review)) === day).length
 
 /**
- * Spreads the four exercises evenly over a round, avoiding each word's last one.
+ * Spreads the exercises evenly over a round, avoiding each word's last one.
  * A word that still needs typing or speaking gets that first, up to two of each per round.
  */
 function mix(p: Progress, words: string[], shuffle: Shuffle): Step[] {
-  const step = (kind: Exercise, word: string): Step =>
-    kind === 'say' && canRecall(p.words[word]) ? { kind, word, recall: true } : { kind, word }
   const used: Record<Exercise, number> = { guess: 0, gap: 0, choice: 0, say: 0 }
   return words.map((word) => {
     const w = p.words[word]
     const proof = w && missingProofs(w).find((e) => e !== w.last && used[e] < 2)
     if (proof) {
       used[proof]++
-      return step(proof, word)
+      return { kind: proof, word }
     }
-    const options = shuffle(EXERCISES.filter((e) => e !== p.words[word]?.last))
+    const options = shuffle(EXERCISES.filter((e) => e !== w?.last && (e !== 'say' || canRecall(w))))
     const kind = options.reduce((best, e) => (used[e] < used[best] ? e : best))
     used[kind]++
-    return step(kind, word)
+    return { kind, word }
   })
 }
 

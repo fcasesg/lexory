@@ -3,6 +3,7 @@ import { Blob, type Mood } from '../components/Blob'
 import { Listen } from '../components/Listen'
 import { cardFor, choiceOptions, definitionOptions, splitAround, usesWord, type Card } from '../lib/deck'
 import type { Exercise, Result, Step } from '../lib/schedule'
+import { useBars } from '../lib/bars'
 import { canListen, listen } from '../lib/listen'
 
 type Kind = Step['kind']
@@ -31,6 +32,7 @@ export function Practice({ steps, onResult, onKnown, onDone, onAgain, onExit }: 
   const [helped, setHelped] = useState(false)
   const [tally, setTally] = useState({ right: 0, asked: 0 })
   const step = queue[index]
+  useBars()
 
   useEffect(() => { if (!step && tally.asked) onDone(tally.right, tally.asked) }, [!step])
 
@@ -84,7 +86,7 @@ export function Practice({ steps, onResult, onKnown, onDone, onAgain, onExit }: 
         {step.kind === 'guess' && <Guess {...props} />}
         {step.kind === 'gap' && <Gap {...props} />}
         {step.kind === 'choice' && <Choice {...props} />}
-        {step.kind === 'say' && <Say card={card} recall={step.recall} onRate={(ok, used) => { grade(ok && (used || !step.recall) ? 'right' : 'helped', ok && used); next() }} />}
+        {step.kind === 'say' && <Say card={card} onRate={(ok) => { grade(ok ? 'right' : 'helped'); next() }} />}
       </section>
       {result !== null && (
         <aside className={`sheet ${result ? 'right' : 'wrong'}`} role="status">
@@ -216,10 +218,11 @@ function Gap({ card, done, onAnswer, onHint }: ExerciseProps) {
   )
 }
 
-function Say({ card, recall = false, onRate }: { card: Card; recall?: boolean; onRate: (ok: boolean, used: boolean) => void }) {
+/** The word stays hidden: it has to be recalled and used. Only the first try without help counts. */
+function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
   const [text, setText] = useState('')
   const [shown, setShown] = useState(false)
-  /** In recall: null until checked, then whether the word came without help. */
+  /** Null until checked, then whether the word came without help. */
   const [found, setFound] = useState<boolean | null>(null)
   const [note, setNote] = useState('')
   const [stop, setStop] = useState<(() => void) | null>(null)
@@ -238,7 +241,7 @@ function Say({ card, recall = false, onRate }: { card: Card; recall?: boolean; o
     setShown(true)
   }
   const used = usesWord(text, card.word)
-  const clue = recall && found === false && !shown
+  const clue = found === false && !shown
   /** The first miss gives the first letter, the second shows the word. */
   function check() {
     if (used) { setFound((f) => f ?? true); compare() }
@@ -249,9 +252,7 @@ function Say({ card, recall = false, onRate }: { card: Card; recall?: boolean; o
     setFound(false)
     compare()
   }
-  const verdict = !recall
-    ? text.trim() && (used ? `You used ${card.word}.` : `I could not find ${card.word} in there. If I misheard you, fix it above.`)
-    : used ? `You found it: ${card.word}.` : `The word was ${card.word}.`
+  const verdict = used ? `You found it: ${card.word}.` : `The word was ${card.word}.`
   const rate = useRef<HTMLDivElement>(null)
   useEffect(() => { if (shown) rate.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [shown])
 
@@ -259,7 +260,7 @@ function Say({ card, recall = false, onRate }: { card: Card; recall?: boolean; o
     <>
       <div className="card">
         <p className="definition">{card.situation}</p>
-        {recall && !shown ? (
+        {!shown ? (
           <p className="hint">Use the word that means: <b>{card.definition}</b></p>
         ) : (
           <>
@@ -270,7 +271,7 @@ function Say({ card, recall = false, onRate }: { card: Card; recall?: boolean; o
       </div>
       <div className="card yours">
         <textarea
-          value={text} onChange={(e) => setText(e.target.value)} rows={shown ? 2 : 3} readOnly={recall && shown}
+          value={text} onChange={(e) => setText(e.target.value)} rows={shown ? 2 : 3} readOnly={shown}
           placeholder={stop ? 'Listening...' : canListen ? 'Tap the microphone, or type' : 'Type your sentence'}
           aria-label="Your sentence"
         />
@@ -287,22 +288,20 @@ function Say({ card, recall = false, onRate }: { card: Card; recall?: boolean; o
       {shown ? (
         <>
           <div className="card example">
-            {verdict && <p className="verdict">{verdict}</p>}
+            <p className="verdict">{verdict}</p>
             <p className="sentence"><b>One way to say it</b><br />{card.example}</p>
           </div>
           <p className="ask">How did yours go?</p>
           <div className="actions row" ref={rate}>
-            <button className="btn light" onClick={() => onRate(false, false)}>Shaky</button>
-            <button className="btn dark" onClick={() => onRate(true, recall ? found === true : used)}>Nailed it</button>
+            <button className="btn light" onClick={() => onRate(false)}>Shaky</button>
+            <button className="btn dark" onClick={() => onRate(found === true)}>Nailed it</button>
           </div>
         </>
-      ) : recall ? (
+      ) : (
         <div className="actions">
           <button className="btn dark" disabled={!text.trim() || Boolean(stop)} onClick={check}>Check</button>
           <button className="btn plain" onClick={reveal}>Show me</button>
         </div>
-      ) : (
-        <div className="actions"><button className="btn dark" onClick={compare}>{text.trim() ? 'Compare' : 'Show an example'}</button></div>
       )}
     </>
   )
