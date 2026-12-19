@@ -55,9 +55,9 @@ export function App() {
       <Practice
         key={view.round.id}
         steps={view.round.steps}
-        onResult={(step, result) => {
+        onResult={(step, result, proved) => {
           track('answer', { exercise: step.kind, result })
-          setProgress((p) => record(p, step.word, step.kind, result, new Date()))
+          setProgress((p) => record(p, step.word, step.kind, result, new Date(), proved))
         }}
         onDone={(right, total) => track('round_end', { right, total })}
         onKnown={(word) => known(word, true)}

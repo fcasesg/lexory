@@ -17,7 +17,7 @@ const TITLES: Record<Kind, string> = {
 
 interface Props {
   steps: Step[]
-  onResult: (step: { word: string; kind: Exercise }, result: Result) => void
+  onResult: (step: { word: string; kind: Exercise }, result: Result, proved: boolean) => void
   onKnown: (word: string) => void
   onDone: (right: number, total: number) => void
   onAgain: () => void
@@ -43,9 +43,9 @@ export function Practice({ steps, onResult, onKnown, onDone, onAgain, onExit }: 
     setIndex((i) => i + 1)
   }
   /** Only the first try counts. A missed word returns at the end of the round. */
-  function grade(r: Result) {
+  function grade(r: Result, proved = r === 'right') {
     if (step.kind !== 'new' && !step.retry) {
-      onResult({ word: step.word, kind: step.kind }, r)
+      onResult({ word: step.word, kind: step.kind }, r, proved)
       setTally((t) => ({ right: t.right + (r === 'wrong' ? 0 : 1), asked: t.asked + 1 }))
     }
     if (r === 'wrong') setQueue((q) => [...q, { ...step, retry: true }])
@@ -84,7 +84,7 @@ export function Practice({ steps, onResult, onKnown, onDone, onAgain, onExit }: 
         {step.kind === 'guess' && <Guess {...props} />}
         {step.kind === 'gap' && <Gap {...props} />}
         {step.kind === 'choice' && <Choice {...props} />}
-        {step.kind === 'say' && <Say card={card} onRate={(ok) => { grade(ok ? 'right' : 'helped'); next() }} />}
+        {step.kind === 'say' && <Say card={card} onRate={(ok, used) => { grade(ok ? 'right' : 'helped', ok && used); next() }} />}
       </section>
       {result !== null && (
         <aside className={`sheet ${result ? 'right' : 'wrong'}`} role="status">
@@ -216,7 +216,7 @@ function Gap({ card, done, onAnswer, onHint }: ExerciseProps) {
   )
 }
 
-function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
+function Say({ card, onRate }: { card: Card; onRate: (ok: boolean, used: boolean) => void }) {
   const [text, setText] = useState('')
   const [shown, setShown] = useState(false)
   const [note, setNote] = useState('')
@@ -248,7 +248,7 @@ function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
       </div>
       <div className="card yours">
         <textarea
-          value={text} onChange={(e) => setText(e.target.value)} rows={shown ? 2 : 3} readOnly={shown}
+          value={text} onChange={(e) => setText(e.target.value)} rows={shown ? 2 : 3}
           placeholder={stop ? 'Listening...' : canListen ? 'Tap the microphone, or type' : 'Type your sentence'}
           aria-label="Your sentence"
         />
@@ -264,13 +264,13 @@ function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
       {shown ? (
         <>
           <div className="card example">
-            {text.trim() && <p className="verdict">{used ? `You used ${card.word}.` : `I could not find ${card.word} in there.`}</p>}
+            {text.trim() && <p className="verdict">{used ? `You used ${card.word}.` : `I could not find ${card.word} in there. If I misheard you, fix it above.`}</p>}
             <p className="sentence"><b>One way to say it</b><br />{card.example}</p>
           </div>
           <p className="ask">How did yours go?</p>
           <div className="actions row" ref={rate}>
-            <button className="btn light" onClick={() => onRate(false)}>Shaky</button>
-            <button className="btn dark" onClick={() => onRate(true)}>Nailed it</button>
+            <button className="btn light" onClick={() => onRate(false, used)}>Shaky</button>
+            <button className="btn dark" onClick={() => onRate(true, used)}>Nailed it</button>
           </div>
         </>
       ) : (

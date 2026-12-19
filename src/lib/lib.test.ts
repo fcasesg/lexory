@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mergeProgress, sameProgress } from './merge'
 import { createSyncer } from './syncer'
 import { choiceOptions, deck, definitionOptions, shuffle, splitAround, usesWord } from './deck'
-import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, strengthOf, type Progress } from './schedule'
+import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, missingProof, strengthOf, type Progress, type WordProgress } from './schedule'
 import { dayKey, streak } from './streak'
 
 const same = <T,>(a: T[]) => a
@@ -92,24 +92,82 @@ describe('scheduling', () => {
 })
 
 describe('strength', () => {
-  it('grows from weak to mid to strong with spaced success, and drops after a miss', () => {
+  const now = day(40)
+  const word = (stability: number, extra: Partial<WordProgress> = {}): Progress => {
+    const p = record(emptyProgress(), 'teem', 'guess', 'right', day(39))
+    return { ...p, words: { teem: { ...p.words.teem, memory: { ...p.words.teem.memory, stability }, ...extra } } }
+  }
+  const level = (p: Progress, at = now) => strengthOf(p.words.teem, at)
+  const both = { typed: true, said: true }
+
+  it('stays weak on recognition alone, however well remembered', () => {
     let p = emptyProgress()
-    let now = day(1)
-    const path: string[] = []
-    for (let i = 0; i < 4; i++) {
-      p = record(p, 'teem', 'guess', 'right', now)
-      path.push(strengthOf(p.words.teem))
-      now = new Date(p.words.teem.memory.due)
+    let at = day(1)
+    for (let i = 0; i < 6; i++) {
+      p = record(p, 'teem', i % 2 ? 'choice' : 'guess', 'right', at)
+      at = new Date(p.words.teem.memory.due)
     }
-    expect(path[0]).toBe('weak')
-    expect(path).toContain('mid')
-    expect(path[3]).toBe('strong')
-    expect(strengthOf(record(p, 'teem', 'gap', 'wrong', now).words.teem)).not.toBe('strong')
+    expect(p.words.teem.memory.stability).toBeGreaterThan(21)
+    expect(strengthOf(p.words.teem, new Date(p.words.teem.memory.last_review!))).toBe('weak')
+    expect(missingProof(p.words.teem)).toBe('gap')
+  })
+  it('needs typing for mid, and also a sentence for strong', () => {
+    expect(level(record(word(10), 'teem', 'gap', 'helped', now))).toBe('weak')
+    const mid = record(word(30), 'teem', 'gap', 'right', now)
+    expect(level(mid)).toBe('mid')
+    expect(missingProof(mid.words.teem)).toBe('say')
+    expect(level(record(mid, 'teem', 'say', 'helped', day(45)), day(45))).toBe('mid')
+    expect(level(record(mid, 'teem', 'say', 'right', day(45), false), day(45))).toBe('mid')
+    expect(level(record(mid, 'teem', 'say', 'right', day(45)), day(45))).toBe('strong')
+  })
+  it('needs a lasting memory as well as proof', () => {
+    let p = record(emptyProgress(), 'teem', 'gap', 'right', day(1))
+    p = record(p, 'teem', 'say', 'right', day(1))
+    expect(level(p, day(1))).toBe('weak')
+  })
+  it('drops one level on a miss and wins it back only on a later day', () => {
+    const strong = word(40, { ...both, level: 'strong' })
+    const missed = record(strong, 'teem', 'guess', 'wrong', now)
+    expect(level(missed)).toBe('mid')
+    const same = record(missed, 'teem', 'gap', 'right', now)
+    expect(level(same)).toBe('mid')
+    expect(level(record(same, 'teem', 'choice', 'right', day(41)), day(41))).toBe('strong')
+  })
+  it('two misses drop two levels', () => {
+    const once = record(word(40, { ...both, level: 'strong' }), 'teem', 'guess', 'wrong', now)
+    expect(level(record(once, 'teem', 'gap', 'wrong', day(41)), day(41))).toBe('weak')
+  })
+  it('fades one level when left too long, and one good review restores it', () => {
+    const strong = word(21, { ...both, level: 'strong' })
+    const late = day(400)
+    expect(level(strong)).toBe('strong')
+    expect(level(strong, late)).toBe('mid')
+    expect(level(record(strong, 'teem', 'guess', 'right', late), late)).toBe('strong')
+  })
+  it('reviews ask for the missing proof', () => {
+    expect(buildReview(word(10), ['teem'], shuffle)[0].kind).toBe('gap')
+    expect(buildReview(word(30, { typed: true, level: 'mid' }), ['teem'], shuffle)[0].kind).toBe('say')
+  })
+  it('keeps rounds varied even when every word needs the same proof', () => {
+    const one = word(10).words.teem
+    const p = { ...emptyProgress(), words: Object.fromEntries(words.slice(0, 5).map((w) => [w, one])) }
+    for (let i = 0; i < 100; i++) {
+      expect(new Set(buildReview(p, words.slice(0, 5), shuffle).map((x) => x.kind)).size).toBeGreaterThanOrEqual(3)
+    }
+  })
+  it('reads words saved before levels existed', () => {
+    const { level: _, typed: __, said: ___, ...old } = word(40).words.teem
+    expect(strengthOf(JSON.parse(JSON.stringify(old)), now)).toBe('weak')
+  })
+  it('keeps proofs from both devices', () => {
+    const a = record(emptyProgress(), 'teem', 'gap', 'right', day(1))
+    const b = record(emptyProgress(), 'teem', 'say', 'right', day(2))
+    for (const m of [mergeProgress(a, b), mergeProgress(b, a)]) expect(m.words.teem).toMatchObject(both)
   })
   it('cannot be rushed by repeating a word all day', () => {
     let p = emptyProgress()
     for (let i = 0; i < 10; i++) p = record(p, 'teem', 'guess', 'right', day(1))
-    expect(strengthOf(p.words.teem)).toBe('weak')
+    expect(strengthOf(p.words.teem, day(1))).toBe('weak')
   })
   it('review rounds take the weakest words', () => {
     let p = emptyProgress()
@@ -195,6 +253,13 @@ describe('answer position', () => {
       choice[choiceOptions(c).indexOf(c.choice_answer)]++
     }
     for (const count of [...guess, ...choice]) expect(Math.abs(count / n - 1 / 3)).toBeLessThan(0.02)
+  })
+})
+
+describe('finding a word', () => {
+  it('accepts its forms and nothing else', () => {
+    for (const [t, w] of [['I coaxed him', 'coax'], ['it teems', 'teem'], ['two fallacies', 'fallacy'], ['she brooded', 'brood'], ['contriving', 'contrive']]) expect(usesWord(t, w)).toBe(true)
+    for (const [t, w] of [['my coat', 'coax'], ['my teeth', 'teem'], ['a rifle', 'rife'], ['', 'ebb']]) expect(usesWord(t, w)).toBe(false)
   })
 })
 

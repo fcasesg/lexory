@@ -49,9 +49,18 @@ export function shuffle<T>(items: T[]): T[] {
   return a
 }
 
+/** The word and its ordinary endings, so coax finds "coaxed" but not "coat". */
+function formsOf(word: string): RegExp {
+  const base = word.slice(0, -1)
+  const forms = word.endsWith('e') ? `${base}(?:e|es|ed|ing|er|est|ely|eness)`
+    : word.endsWith('y') ? `${base}(?:y|ies|ied|ying|ier|iest|ily|iness)`
+    : `${word}(?:s|es|ed|ing|er|est|ly|ness)?`
+  return new RegExp(`\\b${forms}\\b`, 'i')
+}
+
 /** Splits a sentence around the form of the word it contains (teem finds "teeming"). */
 export function splitAround(sentence: string, word: string): [string, string, string] {
-  const m = new RegExp(`\\b${word.slice(0, -1)}\\w*`, 'i').exec(sentence)
+  const m = formsOf(word).exec(sentence)
   if (!m) return [sentence, '', '']
   return [sentence.slice(0, m.index), m[0], sentence.slice(m.index + m[0].length)]
 }

@@ -1,14 +1,27 @@
 import { useState } from 'react'
 import { Listen } from '../components/Listen'
 import { cardFor, deck } from '../lib/deck'
-import { isKnown, learned, strengthOf, type Progress, type Strength } from '../lib/schedule'
+import { isFading, isKnown, learned, missingProof, strengthOf, type Progress, type Strength, type WordProgress } from '../lib/schedule'
 
 const names = deck.map((c) => c.word)
 const LEVELS: { id: Strength; label: string; note: string }[] = [
-  { id: 'weak', label: 'Weak', note: 'Likely to fade within a week' },
-  { id: 'mid', label: 'Mid', note: 'Should last a week or more' },
-  { id: 'strong', label: 'Strong', note: 'Should last a month or more' },
+  { id: 'weak', label: 'Weak', note: 'New, missed or fading words' },
+  { id: 'mid', label: 'Mid', note: 'You have typed these from memory' },
+  { id: 'strong', label: 'Strong', note: 'You have typed these and used them yourself' },
 ]
+
+/** What would move this word up. */
+function nextStep(w: WordProgress, now: Date): string {
+  const level = w.level ?? 'weak'
+  if (isFading(w, now)) return level === 'weak' ? 'Fading. Time for a review.' : `Fading. One good review makes it ${level} again.`
+  if (w.lost) return `Get it right on another day to make it ${w.lost.level} again.`
+  if (level === 'strong') return 'Nothing left to do. Reviews keep it here.'
+  const goal = level === 'weak' ? 'mid' : 'strong'
+  const proof = missingProof(w)
+  if (proof === 'gap') return `Type it once without a hint to make it ${goal}.`
+  if (proof === 'say' && goal === 'strong') return 'Say it once in your own sentence to make it strong.'
+  return `Keep reviewing it over the coming days to make it ${goal}.`
+}
 
 interface Props {
   progress: Progress
@@ -21,7 +34,8 @@ export function Words({ progress, onPractise, onKnown, onExit }: Props) {
   const [filter, setFilter] = useState<Strength | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [credits, setCredits] = useState(false)
-  const strength = (w: string) => strengthOf(progress.words[w])
+  const now = new Date()
+  const strength = (w: string) => strengthOf(progress.words[w], now)
   const mine = learned(progress, names).sort((a, b) => progress.words[a].memory.stability - progress.words[b].memory.stability)
   const shown = filter ? mine.filter((w) => strength(w) === filter) : mine
   const known = names.filter((w) => isKnown(progress, w))
@@ -37,6 +51,7 @@ export function Words({ progress, onPractise, onKnown, onExit }: Props) {
           <div className="detail">
             <div><p>{card.definition}</p><Listen text={w} /></div>
             <p>{card.sentence}</p>
+            {badge !== 'known' && <p className="todo">{nextStep(progress.words[w], now)}</p>}
             <button className="hint-btn" onClick={() => onKnown(w, badge !== 'known')}>
               {badge === 'known' ? 'Practise this again' : 'I know this one'}
             </button>
