@@ -3,5 +3,8 @@ import '@fontsource-variable/fredoka'
 import '@fontsource-variable/nunito'
 import './styles.css'
 import { App } from './App'
+import { watchForUpdates } from './lib/update'
+
+watchForUpdates()
 
 createRoot(document.getElementById('root')!).render(<App />)

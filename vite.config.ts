@@ -8,7 +8,10 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false, // src/lib/update.ts does it
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
         // Let Firebase's sign-in helper pages through.
         navigateFallbackDenylist: [/^\/__/], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
       manifest: {

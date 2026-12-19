@@ -3,6 +3,7 @@ import { consent, setConsent, track } from './lib/analytics'
 import { deck, shuffle } from './lib/deck'
 import { buildReview, buildRound, record, setGoal, setKnown, type Progress, type Step } from './lib/schedule'
 import { load, save } from './lib/store'
+import { setAtHome } from './lib/update'
 import { useAccount } from './lib/useAccount'
 import { Account } from './screens/Account'
 import { Home } from './screens/Home'
@@ -23,6 +24,7 @@ export function App() {
   const hits = useRef(progress.hits.length)
 
   useEffect(() => save(progress), [progress])
+  useEffect(() => setAtHome(view.name === 'home'), [view.name])
   useEffect(() => {
     if (progress.hits.length === hits.current + 1) track('goal_reached', { goal: progress.goal })
     hits.current = progress.hits.length
