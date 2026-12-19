@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { consent, setConsent, track } from './lib/analytics'
-import { deck, shuffle } from './lib/deck'
+import { deck, shuffle, startWith } from './lib/deck'
 import { buildReview, buildRound, record, setGoal, setKnown, type Progress, type Step } from './lib/schedule'
 import { load, save } from './lib/store'
 import { setAtHome } from './lib/update'
@@ -48,7 +48,7 @@ export function App() {
     track('round_start', { cards: steps.length })
     go({ name: 'practice', round: { id: Date.now(), steps } })
   }
-  const newRound = () => practise(buildRound(progress, words, new Date(), shuffle))
+  const newRound = () => practise(buildRound(progress, words, new Date(), shuffle, startWith))
   const exit = () => history.back()
   const known = (word: string, on: boolean) => setProgress((p) => setKnown(p, word, on, new Date()))
 

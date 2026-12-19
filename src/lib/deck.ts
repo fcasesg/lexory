@@ -1,4 +1,5 @@
-import raw from '../../decks/c2.csv?raw'
+import c2 from '../../decks/c2.csv?raw'
+import harder from '../../decks/harder.csv?raw'
 
 export interface Card {
   word: string
@@ -35,10 +36,24 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
-const [header, ...body] = parseCsv(raw)
-export const deck = body.map(
-  (r) => Object.fromEntries(header.map((h, i) => [h, r[i]])) as unknown as Card,
-)
+function readDeck(raw: string): Card[] {
+  const [header, ...body] = parseCsv(raw)
+  return body.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i]])) as unknown as Card)
+}
+
+const harderDeck = readDeck(harder)
+export const deck = [...harderDeck, ...readDeck(c2)]
+/** New words come from here until it runs out. */
+export const startWith: ReadonlySet<string> = new Set(harderDeck.map((c) => c.word))
+
+/** Words too close in meaning to be offered as wrong answers for each other. */
+export const ALIKE = [
+  ['canny', 'shrewd', 'wily'], ['chide', 'berate'], ['scowl', 'sneer', 'sulk'], ['gloat', 'jeer', 'sneer'],
+  ['abode', 'hovel'], ['tarry', 'dither'], ['mirth', 'rapture'], ['dour', 'crotchety'], ['throb', 'pang'],
+  ['wraith', 'fiend'], ['stoop', 'droop', 'wilt', 'cower'], ['sidle', 'scuttle'], ['nettle', 'galling', 'irksome'],
+  ['chicanery', 'probity'], ['waft', 'billow'], ['plight', 'pandemonium'],
+]
+const alike = (a: string, b: string) => ALIKE.some((g) => g.includes(a) && g.includes(b))
 
 export function shuffle<T>(items: T[]): T[] {
   const a = [...items]
@@ -49,13 +64,15 @@ export function shuffle<T>(items: T[]): T[] {
   return a
 }
 
+const IRREGULAR: Record<string, string> = { beseech: 'besought' }
+
 /** The word and its ordinary endings, so coax finds "coaxed" but not "coat". */
 function formsOf(word: string): RegExp {
   const base = word.slice(0, -1)
   const forms = word.endsWith('e') ? `${base}(?:e|es|ed|ing|er|est|ely|eness)`
     : word.endsWith('y') ? `${base}(?:y|ies|ied|ying|ier|iest|ily|iness)`
-    : `${word}(?:s|es|ed|ing|er|est|ly|ness)?`
-  return new RegExp(`\\b${forms}\\b`, 'i')
+    : `${word}(?:s|es|ly|ness|${word.endsWith('c') ? 'k' : word.slice(-1)}?(?:ed|ing|er|est))?`
+  return new RegExp(`\\b(?:${forms}${IRREGULAR[word] ? `|${IRREGULAR[word]}` : ''})\\b`, 'i')
 }
 
 /** Splits a sentence around the form of the word it contains (teem finds "teeming"). */
@@ -67,7 +84,7 @@ export function splitAround(sentence: string, word: string): [string, string, st
 
 /** The right definition plus two from other words of the same kind. */
 export function definitionOptions(card: Card): string[] {
-  const others = shuffle(deck.filter((c) => c.word !== card.word && c.pos === card.pos))
+  const others = shuffle(deck.filter((c) => c.word !== card.word && c.pos === card.pos && !alike(c.word, card.word)))
   return shuffle([card, ...others.slice(0, 2)]).map((c) => c.definition)
 }
 

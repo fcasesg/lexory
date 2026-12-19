@@ -116,11 +116,12 @@ function mix(p: Progress, words: string[], shuffle: Shuffle): Step[] {
  * Due words first, most overdue at the front. New words fill the space left,
  * each using two cards: introduced at the start, then tested.
  */
-export function buildRound(p: Progress, deck: string[], now: Date, shuffle: Shuffle): Step[] {
+export function buildRound(p: Progress, deck: string[], now: Date, shuffle: Shuffle, startWith?: ReadonlySet<string>): Step[] {
   const today = dayKey(now)
   const seen = learned(p, deck).sort((a, b) => dueAt(p, a) - dueAt(p, b))
   const due = seen.filter((w) => dayKey(new Date(dueAt(p, w))) <= today).slice(0, ROUND)
-  const fresh = shuffle(deck.filter((w) => !p.words[w] && !isKnown(p, w)))
+  const unseen = shuffle(deck.filter((w) => !p.words[w] && !isKnown(p, w)))
+  const fresh = [...unseen.filter((w) => startWith?.has(w)), ...unseen.filter((w) => !startWith?.has(w))]
     .slice(0, Math.floor((ROUND - due.length + 1) / 2))
   // Nothing due and nothing new: practise what is coming up next.
   const reviews = due.length || fresh.length ? due : seen.slice(0, ROUND)

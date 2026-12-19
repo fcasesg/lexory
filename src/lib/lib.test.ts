@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mergeProgress, sameProgress } from './merge'
 import { createSyncer } from './syncer'
-import { choiceOptions, deck, definitionOptions, shuffle, splitAround, usesWord } from './deck'
+import { ALIKE, cardFor, choiceOptions, deck, definitionOptions, shuffle, splitAround, startWith, usesWord } from './deck'
 import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, strengthOf, type Exercise, type Progress, type Result, type WordProgress } from './schedule'
 import { dayKey, streak } from './streak'
 
@@ -263,6 +263,28 @@ describe('finding a word', () => {
 })
 
 describe('deck', () => {
+  it('has no word twice, and no unknown word in the look-alike list', () => {
+    expect(new Set(words).size).toBe(words.length)
+    expect(ALIKE.flat().filter((w) => !words.includes(w))).toEqual([])
+  })
+  it('always offers three definitions, never of a near-synonym', () => {
+    for (const c of deck) for (let i = 0; i < 20; i++) expect(new Set(definitionOptions(c)).size).toBe(3)
+    for (let i = 0; i < 200; i++) expect(definitionOptions(cardFor('canny'))).not.toContain(cardFor('shrewd').definition)
+  })
+  it('starts with the harder words, then moves on to the rest', () => {
+    const fresh = (p: Progress) => buildRound(p, words, day(1), shuffle, startWith).filter((s) => s.kind === 'new').map((s) => s.word)
+    for (let i = 0; i < 50; i++) expect(fresh(emptyProgress()).every((w) => startWith.has(w))).toBe(true)
+    const all = Object.fromEntries([...startWith].map((w) => [w, { on: true, at: 0 }]))
+    const rest = fresh({ ...emptyProgress(), known: all })
+    expect(rest.length).toBe(3)
+    expect(rest.some((w) => startWith.has(w))).toBe(false)
+  })
+  it('recognises doubled and irregular forms', () => {
+    expect(usesWord('The rock jutted out', 'jut')).toBe(true)
+    expect(usesWord('Otters frolicking', 'frolic')).toBe(true)
+    expect(usesWord('She besought him', 'beseech')).toBe(true)
+    expect(usesWord('A new coat', 'coax')).toBe(false)
+  })
   it.each(deck.map((c) => [c.word, c] as const))('%s is complete', (_, c) => {
     expect(Object.values(c).every((v) => v?.trim())).toBe(true)
     expect(splitAround(c.sentence, c.word)[1]).not.toBe('')
