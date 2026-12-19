@@ -163,6 +163,15 @@ mark { background: var(--bg); color: inherit; font-weight: 800; padding: 2px 8px
 .small a { color: inherit; }
 .stick { position: sticky; bottom: 16px; }
 
+.account { display: grid; gap: 12px; font-size: 17px; line-height: 1.45; }
+.account .btn { margin-top: 6px; }
+.google { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.google svg { background: #fff; border-radius: 50%; padding: 4px; width: 32px; height: 32px; }
+.switch { display: flex; align-items: center; gap: 16px; font-size: 16px; line-height: 1.4; cursor: pointer; }
+.switch b { display: block; font-size: 18px; }
+.switch input { flex: none; width: 28px; height: 28px; accent-color: var(--ink); }
+.account-btn { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; min-width: 46px; height: 46px; padding: 0 18px; border-radius: 23px; background: #fff; font-weight: 800; }
+
 @keyframes pulse { 50% { box-shadow: 0 0 0 12px rgb(217 47 75 / .25); } }
 @keyframes enter { from { opacity: 0; transform: translateY(14px); } }
 @keyframes rise { from { transform: translateY(100%); } }
@@ -171,3 +180,5 @@ mark { background: var(--bg); color: inherit; font-weight: 800; padding: 2px 8px
 @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
 @keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .confetti { display: none; } }
+
+.sheet .btn.light, .account .btn.light { background: #e9e3ff; }

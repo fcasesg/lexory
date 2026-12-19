@@ -7,7 +7,8 @@ A playful app for learning C2 English words, a few at a time. Made for phones, w
 - Four exercises: guess the meaning, fill the gap, pick the right one, say it aloud
 - Spaced repetition with [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)
 - A daily goal and a streak that forgives one missed day a week
-- Progress stays on your device
+- Progress stays on your device, or follows you to every device if you sign in with Google
+- Analytics only with consent
 
 ## Run it
 

@@ -9,6 +9,8 @@ export interface WordProgress {
 }
 export interface Progress {
   goal: number
+  /** When the goal was last changed. The newest change wins across devices. */
+  goalAt: number
   words: Record<string, WordProgress>
   /** Words marked "I know this one". The time lets two devices agree later. */
   known: Record<string, { on: boolean; at: number }>
@@ -26,7 +28,7 @@ const GRADES: Record<Result, Grade> = { wrong: Rating.Again, helped: Rating.Hard
 // Whole-day intervals: missed words already come back inside the same round.
 const scheduler = fsrs({ enable_short_term: false })
 
-export const emptyProgress = (): Progress => ({ goal: 5, words: {}, known: {}, hits: [] })
+export const emptyProgress = (): Progress => ({ goal: 5, goalAt: 0, words: {}, known: {}, hits: [] })
 
 export const isKnown = (p: Progress, word: string) => p.known[word]?.on ?? false
 
@@ -83,16 +85,16 @@ export const learned = (p: Progress, deck: string[]): string[] => deck.filter((w
 export function record(p: Progress, word: string, kind: Exercise, result: Result, now: Date): Progress {
   const before = p.words[word]?.memory ?? createEmptyCard(now)
   const { card: memory } = scheduler.next(before, now, GRADES[result])
-  return withHit({ ...p, words: { ...p.words, [word]: { memory, last: kind } } }, now)
+  return checkGoal({ ...p, words: { ...p.words, [word]: { memory, last: kind } } }, now)
 }
 
 export const setKnown = (p: Progress, word: string, on: boolean, now: Date): Progress =>
   ({ ...p, known: { ...p.known, [word]: { on, at: +now } } })
 
-export const setGoal = (p: Progress, goal: number, now: Date): Progress => withHit({ ...p, goal }, now)
+export const setGoal = (p: Progress, goal: number, now: Date): Progress => checkGoal({ ...p, goal, goalAt: +now }, now)
 
 /** A day that reached its goal stays reached, even if the goal goes up later. */
-function withHit(p: Progress, now: Date): Progress {
+export function checkGoal(p: Progress, now: Date): Progress {
   const day = dayKey(now)
   return practisedOn(p, day) >= p.goal && !p.hits.includes(day) ? { ...p, hits: [...p.hits, day] } : p
 }

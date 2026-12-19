@@ -19,17 +19,20 @@ interface Props {
   steps: Step[]
   onResult: (step: { word: string; kind: Exercise }, result: Result) => void
   onKnown: (word: string) => void
+  onDone: (right: number, total: number) => void
   onAgain: () => void
   onExit: () => void
 }
 
-export function Practice({ steps, onResult, onKnown, onAgain, onExit }: Props) {
+export function Practice({ steps, onResult, onKnown, onDone, onAgain, onExit }: Props) {
   const [queue, setQueue] = useState(steps)
   const [index, setIndex] = useState(0)
   const [result, setResult] = useState<boolean | null>(null)
   const [helped, setHelped] = useState(false)
   const [tally, setTally] = useState({ right: 0, asked: 0 })
   const step = queue[index]
+
+  useEffect(() => { if (!step && tally.asked) onDone(tally.right, tally.asked) }, [!step])
 
   if (!step) return <RoundDone {...tally} empty={steps.length === 0} onAgain={onAgain} onExit={onExit} />
   const card = cardFor(step.word)

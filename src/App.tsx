@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { consent, setConsent, track } from './lib/analytics'
 import { deck, shuffle } from './lib/deck'
 import { buildReview, buildRound, record, setGoal, setKnown, type Progress, type Step } from './lib/schedule'
 import { load, save } from './lib/store'
+import { useAccount } from './lib/useAccount'
+import { Account } from './screens/Account'
 import { Home } from './screens/Home'
 import { Practice } from './screens/Practice'
 import { Words } from './screens/Words'
@@ -9,14 +12,21 @@ import { Words } from './screens/Words'
 const words = deck.map((c) => c.word)
 
 interface Round { id: number; steps: Step[] }
-type View = { name: 'home' } | { name: 'words' } | { name: 'practice'; round: Round }
+type View = { name: 'home' } | { name: 'words' } | { name: 'account' } | { name: 'practice'; round: Round }
 
 export function App() {
   const [progress, setProgress] = useState<Progress>(load)
   const [view, setView] = useState<View>({ name: 'home' })
+  const [asked, setAsked] = useState(() => consent() !== null)
   const [, refresh] = useState(0)
+  const account = useAccount(progress, setProgress)
+  const hits = useRef(progress.hits.length)
 
   useEffect(() => save(progress), [progress])
+  useEffect(() => {
+    if (progress.hits.length === hits.current + 1) track('goal_reached', { goal: progress.goal })
+    hits.current = progress.hits.length
+  }, [progress.hits.length])
   useEffect(() => {
     // The phone's back button returns home instead of closing the app.
     const back = () => setView({ name: 'home' })
@@ -32,7 +42,10 @@ export function App() {
     scrollTo(0, 0)
     setView(next)
   }
-  const practise = (steps: Step[]) => go({ name: 'practice', round: { id: Date.now(), steps } })
+  function practise(steps: Step[]) {
+    track('round_start', { cards: steps.length })
+    go({ name: 'practice', round: { id: Date.now(), steps } })
+  }
   const newRound = () => practise(buildRound(progress, words, new Date(), shuffle))
   const exit = () => history.back()
   const known = (word: string, on: boolean) => setProgress((p) => setKnown(p, word, on, new Date()))
@@ -42,13 +55,18 @@ export function App() {
       <Practice
         key={view.round.id}
         steps={view.round.steps}
-        onResult={(step, result) => setProgress((p) => record(p, step.word, step.kind, result, new Date()))}
+        onResult={(step, result) => {
+          track('answer', { exercise: step.kind, result })
+          setProgress((p) => record(p, step.word, step.kind, result, new Date()))
+        }}
+        onDone={(right, total) => track('round_end', { right, total })}
         onKnown={(word) => known(word, true)}
         onAgain={newRound}
         onExit={exit}
       />
     )
   }
+  if (view.name === 'account') return <Account state={account} onExit={exit} />
   if (view.name === 'words') {
     return <Words progress={progress} onKnown={known} onExit={exit} onPractise={(w) => practise(buildReview(progress, w, shuffle))} />
   }
@@ -58,6 +76,9 @@ export function App() {
       onGoal={(g) => setProgress((p) => setGoal(p, g, new Date()))}
       onStart={newRound}
       onWords={() => go({ name: 'words' })}
+      onAccount={() => go({ name: 'account' })}
+      email={account.account?.email}
+      onConsent={asked ? undefined : (choice) => { setConsent(choice); setAsked(true) }}
     />
   )
 }

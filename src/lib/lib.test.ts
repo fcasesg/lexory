@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { mergeProgress, sameProgress } from './merge'
+import { createSyncer } from './syncer'
 import { choiceOptions, deck, definitionOptions, shuffle, splitAround, usesWord } from './deck'
 import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, strengthOf, type Progress } from './schedule'
 import { dayKey, streak } from './streak'
@@ -113,6 +115,72 @@ describe('strength', () => {
     let p = emptyProgress()
     for (const w of words.slice(0, 8)) p = record(p, w, 'guess', words.indexOf(w) < 5 ? 'wrong' : 'right', day(1))
     expect(new Set(buildReview(p, words.slice(0, 8), shuffle).map((s) => s.word))).toEqual(new Set(words.slice(0, 5)))
+  })
+})
+
+describe('two devices', () => {
+  const phone = record(record(emptyProgress(), 'teem', 'guess', 'right', day(1)), 'coax', 'guess', 'right', day(3))
+  const laptop = setKnown(record(setGoal(emptyProgress(), 10, day(2)), 'teem', 'gap', 'wrong', day(2)), 'feign', true, day(2))
+
+  it('keeps the latest practice of each word, whichever way round they merge', () => {
+    const m = mergeProgress(phone, laptop)
+    expect(sameProgress(m, mergeProgress(laptop, phone))).toBe(true)
+    expect(sameProgress(m, mergeProgress(m, phone))).toBe(true)
+    expect(m.words.teem).toEqual(laptop.words.teem)
+    expect(m.words.coax).toEqual(phone.words.coax)
+    expect(m.known.feign.on).toBe(true)
+    expect(m.goal).toBe(10)
+  })
+  it('never loses a goal day', () => {
+    const a = { ...emptyProgress(), hits: [key(1), key(3)] }
+    const b = { ...emptyProgress(), hits: [key(2), key(3)] }
+    expect(mergeProgress(a, b).hits).toEqual([key(1), key(2), key(3)])
+  })
+  it('compares saved and fresh copies as equal', () => {
+    expect(sameProgress(phone, JSON.parse(JSON.stringify(phone)))).toBe(true)
+  })
+
+  const device = (p: Progress, server: { data: string; down?: boolean; during?: () => void }) => {
+    const d = { p, status: '', s: null as unknown as ReturnType<typeof createSyncer> }
+    d.s = createSyncer({
+      read: () => d.p,
+      apply: (m) => { d.p = mergeProgress(d.p, m) },
+      push: async (local) => {
+        await Promise.resolve()
+        if (server.down) throw new Error('offline')
+        server.during?.()
+        const merged = mergeProgress(local, JSON.parse(server.data))
+        server.data = JSON.stringify(merged)
+        return merged
+      },
+      onStatus: (x) => { d.status = x },
+    })
+    return d
+  }
+  it('both end up with the same progress', async () => {
+    const server = { data: JSON.stringify(emptyProgress()) }
+    const a = device(phone, server)
+    const b = device(laptop, server)
+    await a.s.flush(); await b.s.flush(); await a.s.flush()
+    expect(sameProgress(a.p, b.p)).toBe(true)
+    expect(Object.keys(a.p.words)).toEqual(['coax', 'teem'])
+  })
+  it('saves an answer given while a save was under way', async () => {
+    const server: { data: string; during?: () => void } = { data: JSON.stringify(emptyProgress()) }
+    const a = device(phone, server)
+    server.during = () => { server.during = undefined; a.p = record(a.p, 'gauche', 'guess', 'right', day(4)) }
+    await a.s.flush()
+    expect(JSON.parse(server.data).words.gauche).toBeTruthy()
+  })
+  it('keeps everything while offline and saves later', async () => {
+    const server = { data: JSON.stringify(emptyProgress()), down: true }
+    const a = device(phone, server)
+    expect(await a.s.flush()).toBe(false)
+    expect(a.status).toBe('waiting')
+    expect(sameProgress(a.p, phone)).toBe(true)
+    server.down = false
+    expect(await a.s.flush()).toBe(true)
+    expect(JSON.parse(server.data).words.coax).toBeTruthy()
   })
 })
 

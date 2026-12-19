@@ -4,9 +4,9 @@ import { dayKey, streak, type DayState } from '../lib/streak'
 
 const LABELS: Record<DayState, string> = { hit: 'goal reached', free: 'free miss', missed: 'missed', today: 'today', before: 'not started' }
 
-interface Props { progress: Progress; onGoal: (goal: number) => void; onStart: () => void; onWords: () => void }
+interface Props { progress: Progress; onGoal: (goal: number) => void; onStart: () => void; onWords: () => void; onAccount: () => void; email?: string; onConsent?: (c: 'yes' | 'no') => void }
 
-export function Home({ progress, onGoal, onStart, onWords }: Props) {
+export function Home({ progress, onGoal, onStart, onWords, onAccount, email, onConsent }: Props) {
   const now = new Date()
   const today = dayKey(now)
   const { count, week } = streak(progress.hits, today)
@@ -18,6 +18,7 @@ export function Home({ progress, onGoal, onStart, onWords }: Props) {
 
   return (
     <main className="screen home">
+      <button className="account-btn" onClick={onAccount} aria-label={email ? `Account, ${email}` : undefined}>{email ? email[0].toUpperCase() : 'Sign in'}</button>
       <section className="hero">
         <Blob mood={reached ? 'happy' : 'idle'} size={132} />
         <p className="count">{count}</p>
@@ -41,6 +42,16 @@ export function Home({ progress, onGoal, onStart, onWords }: Props) {
       <div className="actions"><button className="btn dark" onClick={onStart}>{done ? 'Keep going' : 'Start'}</button>
         <button className="btn plain" onClick={onWords}>My words</button>
       </div>
+      {onConsent && (
+        <aside className="sheet" role="region" aria-label="Analytics choice">
+          <strong>May we count visits?</strong>
+          <p>Google Analytics cookies would show how people use the app, so it can improve. What you type or say is never included.</p>
+          <div className="actions row">
+            <button className="btn light" onClick={() => onConsent('no')}>No thanks</button>
+            <button className="btn light" onClick={() => onConsent('yes')}>That is fine</button>
+          </div>
+        </aside>
+      )}
     </main>
   )
 }
