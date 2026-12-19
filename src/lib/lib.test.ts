@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest'
+import { choiceOptions, deck, definitionOptions, shuffle, splitAround, usesWord } from './deck'
+import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, strengthOf, type Progress } from './schedule'
+import { dayKey, streak } from './streak'
+
+const same = <T,>(a: T[]) => a
+const day = (n: number) => new Date(2027, 0, n, 12)
+const key = (n: number) => dayKey(day(n))
+const words = deck.map((c) => c.word)
+const gapDays = (p: Progress, w: string, from: Date) => Math.round((+new Date(p.words[w].memory.due) - +from) / 864e5)
+
+describe('streak', () => {
+  it('counts days in a row, and today does not break it before it is over', () => {
+    expect(streak([key(1), key(2), key(3)], key(3)).count).toBe(3)
+    expect(streak([key(1), key(2), key(3)], key(4)).count).toBe(3)
+  })
+  it('forgives one missed day', () => {
+    const s = streak([key(1), key(2), key(4)], key(4))
+    expect(s.count).toBe(3)
+    expect(s.week.slice(-4)).toEqual(['hit', 'hit', 'free', 'hit'])
+  })
+  it('resets on two missed days in a row', () => expect(streak([key(1), key(2), key(5)], key(5)).count).toBe(1))
+  it('resets on a second miss within a week', () => expect(streak([key(1), key(3), key(5)], key(5)).count).toBe(1))
+  it('forgives again once a week has passed', () => {
+    expect(streak([1, 3, 4, 5, 6, 7, 8, 10].map(key), key(10)).count).toBe(8)
+  })
+  it('starts at zero', () => expect(streak([], key(1)).count).toBe(0))
+  it('survives the spring clock change', () => {
+    const d = [27, 28, 29].map((n) => dayKey(new Date(2027, 2, n, 12)))
+    expect(streak(d, d[2]).count).toBe(3)
+  })
+})
+
+describe('scheduling', () => {
+  const start = (w: string, r: 'right' | 'wrong' | 'helped') => record(emptyProgress(), w, 'guess', r, day(1))
+  const kinds = (steps: { kind: string }[]) => steps.map((s) => s.kind).filter((k) => k !== 'new')
+
+  it('brings a missed word back sooner than a remembered one, and spaces out success', () => {
+    const right = start('teem', 'right')
+    const first = gapDays(right, 'teem', day(1))
+    expect(gapDays(start('teem', 'wrong'), 'teem', day(1))).toBeLessThan(first)
+    expect(gapDays(start('teem', 'helped'), 'teem', day(1))).toBeLessThan(first)
+    const again = new Date(right.words.teem.memory.due)
+    expect(gapDays(record(right, 'teem', 'gap', 'right', again), 'teem', again)).toBeGreaterThan(first)
+  })
+  it('gives the same result after being saved and loaded', () => {
+    const p = start('teem', 'right')
+    const copy = JSON.parse(JSON.stringify(p)) as Progress
+    expect(+new Date(record(copy, 'teem', 'gap', 'right', day(5)).words.teem.memory.due))
+      .toBe(+new Date(record(p, 'teem', 'gap', 'right', day(5)).words.teem.memory.due))
+  })
+  it('introduces new words before testing them, each test a different exercise', () => {
+    for (let i = 0; i < 200; i++) {
+      const r = buildRound(emptyProgress(), words, day(1), shuffle)
+      expect(r.slice(0, 3).every((s) => s.kind === 'new')).toBe(true)
+      expect(new Set(r.slice(3).map((s) => s.word))).toEqual(new Set(r.slice(0, 3).map((s) => s.word)))
+      expect(new Set(kinds(r)).size).toBe(3)
+    }
+  })
+  it('mixes at least three kinds of exercise in a review round, and never repeats a word the same way', () => {
+    let p = emptyProgress()
+    for (const w of words.slice(0, 6)) p = record(p, w, 'guess', 'wrong', day(1))
+    for (let i = 0; i < 200; i++) {
+      const r = buildRound(p, words, day(9), shuffle)
+      expect(r).toHaveLength(5)
+      expect(new Set(kinds(r)).size).toBe(3)
+      expect(kinds(r)).not.toContain('guess')
+    }
+  })
+  it('leaves out known words until they are put back', () => {
+    let p = start(words[0], 'wrong')
+    p = setKnown(p, words[0], true, day(2))
+    expect(buildRound(p, words, day(9), same).some((s) => s.word === words[0])).toBe(false)
+    p = setKnown(p, words[0], false, day(3))
+    expect(buildRound(p, words, day(9), same).some((s) => s.word === words[0])).toBe(true)
+  })
+  it('always has something to practise, unless everything is known', () => {
+    let p = emptyProgress()
+    for (const w of words) p = record(p, w, 'guess', 'right', day(1))
+    expect(buildRound(p, words, day(1), same)).toHaveLength(5)
+    for (const w of words) p = setKnown(p, w, true, day(1))
+    expect(buildRound(p, words, day(1), same)).toEqual([])
+  })
+  it('counts each word once a day and keeps a reached day if the goal goes up', () => {
+    let p = record(start('teem', 'right'), 'teem', 'gap', 'right', day(1))
+    expect(practisedOn(p, key(1))).toBe(1)
+    p = setGoal(p, 1, day(1))
+    expect(setGoal(p, 20, day(1)).hits).toEqual([key(1)])
+  })
+})
+
+describe('strength', () => {
+  it('grows from weak to mid to strong with spaced success, and drops after a miss', () => {
+    let p = emptyProgress()
+    let now = day(1)
+    const path: string[] = []
+    for (let i = 0; i < 4; i++) {
+      p = record(p, 'teem', 'guess', 'right', now)
+      path.push(strengthOf(p.words.teem))
+      now = new Date(p.words.teem.memory.due)
+    }
+    expect(path[0]).toBe('weak')
+    expect(path).toContain('mid')
+    expect(path[3]).toBe('strong')
+    expect(strengthOf(record(p, 'teem', 'gap', 'wrong', now).words.teem)).not.toBe('strong')
+  })
+  it('cannot be rushed by repeating a word all day', () => {
+    let p = emptyProgress()
+    for (let i = 0; i < 10; i++) p = record(p, 'teem', 'guess', 'right', day(1))
+    expect(strengthOf(p.words.teem)).toBe('weak')
+  })
+  it('review rounds take the weakest words', () => {
+    let p = emptyProgress()
+    for (const w of words.slice(0, 8)) p = record(p, w, 'guess', words.indexOf(w) < 5 ? 'wrong' : 'right', day(1))
+    expect(new Set(buildReview(p, words.slice(0, 8), shuffle).map((s) => s.word))).toEqual(new Set(words.slice(0, 5)))
+  })
+})
+
+describe('answer position', () => {
+  it('is equally likely to be first, second or third', () => {
+    const n = 30_000
+    const guess = [0, 0, 0]
+    const choice = [0, 0, 0]
+    for (let i = 0; i < n; i++) {
+      const c = deck[i % deck.length]
+      guess[definitionOptions(c).indexOf(c.definition)]++
+      choice[choiceOptions(c).indexOf(c.choice_answer)]++
+    }
+    for (const count of [...guess, ...choice]) expect(Math.abs(count / n - 1 / 3)).toBeLessThan(0.02)
+  })
+})
+
+describe('deck', () => {
+  it.each(deck.map((c) => [c.word, c] as const))('%s is complete', (_, c) => {
+    expect(Object.values(c).every((v) => v?.trim())).toBe(true)
+    expect(splitAround(c.sentence, c.word)[1]).not.toBe('')
+    expect(c.gap_sentence.split('{}')).toHaveLength(2)
+    expect(c.choice_sentence.split('{}')).toHaveLength(2)
+    expect(new Set([c.choice_answer, ...c.close_words.split(';')]).size).toBe(3)
+    expect(usesWord(c.example, c.word)).toBe(true)
+  })
+})
