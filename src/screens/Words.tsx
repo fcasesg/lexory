@@ -18,7 +18,7 @@ function nextStep(w: WordProgress, now: Date): string {
   if (!rightDays!.length) return 'Get it right once without a hint to make it mid.'
   if (drops) return `Missed. Get it right next time to make it ${level === 'weak' ? 'mid' : 'strong'} again.`
   if (level === 'strong') return 'Nothing left to do. Reviews keep it here.'
-  const todo = missingProofs(w).map((e) => (e === 'gap' ? 'type it without a hint' : 'say it in your own sentence'))
+  const todo = missingProofs(w).map((e) => (e === 'gap' ? 'type it without a hint' : 'say it from memory in your own sentence'))
   if (!todo.length) return 'Get it right on another day to make it strong.'
   return `To make it strong, ${todo.join(' and ')}${rightDays!.length < 2 ? ', with a right answer on another day' : ''}.`
 }

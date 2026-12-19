@@ -8,7 +8,7 @@ export interface WordProgress {
   last: Exercise
   /** Typed correctly from memory, without a hint. */
   typed?: boolean
-  /** Used in the person's own sentence, and rated as gone well. */
+  /** Recalled without help, used in the person's own sentence, and rated as gone well. */
   said?: boolean
   /** The first two different days with a right answer. */
   rightDays?: string[]
@@ -25,7 +25,13 @@ export interface Progress {
   /** Days on which the goal was reached. */
   hits: string[]
 }
-export interface Step { kind: 'new' | Exercise; word: string; retry?: boolean }
+export interface Step {
+  kind: 'new' | Exercise
+  word: string
+  retry?: boolean
+  /** Speaking from memory: the word is hidden and has to be recalled. */
+  recall?: boolean
+}
 export type Result = 'wrong' | 'helped' | 'right'
 export type Strength = 'weak' | 'mid' | 'strong'
 type Shuffle = <T>(a: T[]) => T[]
@@ -78,6 +84,9 @@ export function missingProofs(w: WordProgress): Exercise[] {
   return [...(u.typed ? [] : ['gap' as const]), ...(u.said ? [] : ['say' as const])]
 }
 
+/** The word is hidden in the speaking exercise once it has been right before. */
+const canRecall = (w?: WordProgress): boolean => Boolean(w && upgrade(w).rightDays!.length)
+
 export const practisedOn = (p: Progress, day: string): number =>
   Object.values(p.words).filter((w) => w.memory.last_review && dayKey(new Date(w.memory.last_review)) === day).length
 
@@ -86,18 +95,20 @@ export const practisedOn = (p: Progress, day: string): number =>
  * A word that still needs typing or speaking gets that first, up to two of each per round.
  */
 function mix(p: Progress, words: string[], shuffle: Shuffle): Step[] {
+  const step = (kind: Exercise, word: string): Step =>
+    kind === 'say' && canRecall(p.words[word]) ? { kind, word, recall: true } : { kind, word }
   const used: Record<Exercise, number> = { guess: 0, gap: 0, choice: 0, say: 0 }
   return words.map((word) => {
     const w = p.words[word]
     const proof = w && missingProofs(w).find((e) => e !== w.last && used[e] < 2)
     if (proof) {
       used[proof]++
-      return { kind: proof, word }
+      return step(proof, word)
     }
     const options = shuffle(EXERCISES.filter((e) => e !== p.words[word]?.last))
     const kind = options.reduce((best, e) => (used[e] < used[best] ? e : best))
     used[kind]++
-    return { kind, word }
+    return step(kind, word)
   })
 }
 
@@ -138,7 +149,7 @@ export function record(
     memory,
     last: kind,
     typed: Boolean(old?.typed || (kind === 'gap' && proved)),
-    said: Boolean(old?.said || (kind === 'say' && proved)),
+    said: Boolean(old?.said || (kind === 'say' && proved && canRecall(old))),
     rightDays: old?.rightDays ?? [],
     drops: old?.drops ?? 0,
   }

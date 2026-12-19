@@ -147,9 +147,24 @@ describe('strength', () => {
     expect(strengthOf(old('right'), day(1))).toBe('mid')
     expect(strengthOf(old('wrong'), day(1))).toBe('weak')
   })
+  it('speaking counts only once the word has to be recalled', () => {
+    expect(play(['say', 'right', 1]).words.teem).toMatchObject({ said: false, rightDays: [key(1)] })
+    expect(play(['say', 'right', 1], ['say', 'right', 3]).words.teem.said).toBe(true)
+    expect(play(['gap', 'right', 1], ['say', 'helped', 3, false]).words.teem.said).toBe(false)
+  })
+  it('hides the word in speaking only after it has been right before', () => {
+    const say = (p: Progress) => {
+      for (;;) {
+        const s = buildReview(p, ['teem'], shuffle)[0]
+        if (s.kind === 'say') return s.recall
+      }
+    }
+    expect(say(play(['gap', 'right', 1]))).toBe(true)
+    expect(say(play(['guess', 'wrong', 1]))).toBeUndefined()
+  })
   it('adds up what was proved on two devices', () => {
     const a = play(['gap', 'right', 1])
-    const b = play(['say', 'right', 2])
+    const b = play(['guess', 'right', 1], ['say', 'right', 2])
     for (const m of [mergeProgress(a, b), mergeProgress(b, a)]) expect(strengthOf(m.words.teem, day(2))).toBe('strong')
   })
   it('review rounds take the weakest words', () => {
