@@ -1,4 +1,4 @@
-# Vocabulary
+# Lexory
 
 A playful app for learning C2 English words, a few at a time. Made for phones, works in any browser, and can be installed from the browser menu.
 

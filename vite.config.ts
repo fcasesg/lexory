@@ -15,7 +15,7 @@ export default defineConfig({
         // Let Firebase's sign-in helper pages through.
         navigateFallbackDenylist: [/^\/__/], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
       manifest: {
-        name: 'Vocabulary', short_name: 'Vocabulary', display: 'standalone', orientation: 'portrait',
+        name: 'Lexory', short_name: 'Lexory', display: 'standalone', orientation: 'portrait',
         background_color: '#ffc93c', theme_color: '#ffc93c',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },

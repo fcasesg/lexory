@@ -18,7 +18,10 @@ export function Home({ progress, onGoal, onStart, onWords, onAccount, email, onC
 
   return (
     <main className="screen home">
-      <button className="account-btn" onClick={onAccount} aria-label={email ? `Account, ${email}` : undefined}>{email ? email[0].toUpperCase() : 'Sign in'}</button>
+      <div className="home-top">
+        <span className="brand">Lexory</span>
+        <button className="account-btn" onClick={onAccount} aria-label={email ? `Account, ${email}` : undefined}>{email ? email[0].toUpperCase() : 'Sign in'}</button>
+      </div>
       <section className="hero">
         <Blob mood={reached ? 'happy' : 'idle'} size={132} />
         <p className="count">{count}</p>
