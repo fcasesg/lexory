@@ -2,7 +2,7 @@
 
 A playful app for learning C2 English words, a few at a time. Made for phones, works in any browser, and can be installed from the browser menu.
 
-**Try it:** https://fcasesg.github.io/vocab-app/
+**Try it:** https://fcasesg.github.io/lexory/
 
 - Four exercises: guess the meaning, fill the gap, pick the right one, say it aloud
 - Spaced repetition with [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)

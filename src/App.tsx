@@ -58,6 +58,7 @@ export function App() {
     return (
       <Practice
         key={view.round.id}
+        signedIn={Boolean(account.account)}
         steps={view.round.steps}
         onResult={(step, result, proved) => {
           track('answer', { exercise: step.kind, result })

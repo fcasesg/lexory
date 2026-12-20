@@ -3,7 +3,9 @@ import { Blob, type Mood } from '../components/Blob'
 import { Listen } from '../components/Listen'
 import { cardFor, choiceOptions, definitionOptions, splitAround, usesWord, type Card } from '../lib/deck'
 import type { Exercise, Result, Step } from '../lib/schedule'
+import { Check, SelfRate } from '../components/Check'
 import { useBars } from '../lib/bars'
+import { CHECKS_ON, MAX_SENTENCE } from '../lib/check'
 import { canListen, listen } from '../lib/listen'
 
 type Kind = Step['kind']
@@ -17,6 +19,7 @@ const TITLES: Record<Kind, string> = {
 }
 
 interface Props {
+  signedIn: boolean
   steps: Step[]
   onResult: (step: { word: string; kind: Exercise }, result: Result, proved: boolean) => void
   onKnown: (word: string) => void
@@ -25,7 +28,7 @@ interface Props {
   onExit: () => void
 }
 
-export function Practice({ steps, onResult, onKnown, onDone, onAgain, onExit }: Props) {
+export function Practice({ signedIn, steps, onResult, onKnown, onDone, onAgain, onExit }: Props) {
   const [queue, setQueue] = useState(steps)
   const [index, setIndex] = useState(0)
   const [result, setResult] = useState<boolean | null>(null)
@@ -86,7 +89,7 @@ export function Practice({ steps, onResult, onKnown, onDone, onAgain, onExit }: 
         {step.kind === 'guess' && <Guess {...props} />}
         {step.kind === 'gap' && <Gap {...props} />}
         {step.kind === 'choice' && <Choice {...props} />}
-        {step.kind === 'say' && <Say card={card} onRate={(ok) => { grade(ok ? 'right' : 'helped'); next() }} />}
+        {step.kind === 'say' && <Say card={card} signedIn={signedIn} onRate={(ok) => { grade(ok ? 'right' : 'helped'); next() }} />}
       </section>
       {result !== null && (
         <aside className={`sheet ${result ? 'right' : 'wrong'}`} role="status">
@@ -219,11 +222,13 @@ function Gap({ card, done, onAnswer, onHint }: ExerciseProps) {
 }
 
 /** The word stays hidden: it has to be recalled and used. Only the first try without help counts. */
-function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
+function Say({ card, signedIn, onRate }: { card: Card; signedIn: boolean; onRate: (ok: boolean) => void }) {
   const [text, setText] = useState('')
   const [shown, setShown] = useState(false)
   /** Null until checked, then whether the word came without help. */
   const [found, setFound] = useState<boolean | null>(null)
+  /** Only Check sends a sentence, never Show me. */
+  const [sent, setSent] = useState(false)
   const [note, setNote] = useState('')
   const [stop, setStop] = useState<(() => void) | null>(null)
 
@@ -244,7 +249,7 @@ function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
   const clue = found === false && !shown
   /** The first miss gives the first letter, the second shows the word. */
   function check() {
-    if (used) { setFound((f) => f ?? true); compare() }
+    if (used) { setFound((f) => f ?? true); setSent(true); compare() }
     else if (clue) compare()
     else setFound(false)
   }
@@ -253,8 +258,10 @@ function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
     compare()
   }
   const verdict = used ? `You found it: ${card.word}.` : `The word was ${card.word}.`
-  const rate = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (shown) rate.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [shown])
+  /** Signed in, Claude marks the sentence. Otherwise people mark their own. */
+  const marked = CHECKS_ON && signedIn
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (shown) end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [shown])
 
   return (
     <>
@@ -271,7 +278,7 @@ function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
       </div>
       <div className="card yours">
         <textarea
-          value={text} onChange={(e) => setText(e.target.value)} rows={shown ? 2 : 3} readOnly={shown}
+          value={text} onChange={(e) => setText(e.target.value)} rows={shown ? 2 : 3} readOnly={shown} maxLength={MAX_SENTENCE}
           placeholder={stop ? 'Listening...' : canListen ? 'Tap the microphone, or type' : 'Type your sentence'}
           aria-label="Your sentence"
         />
@@ -291,16 +298,21 @@ function Say({ card, onRate }: { card: Card; onRate: (ok: boolean) => void }) {
             <p className="verdict">{verdict}</p>
             <p className="sentence"><b>One way to say it</b><br />{card.example}</p>
           </div>
-          <p className="ask">How did yours go?</p>
-          <div className="actions row" ref={rate}>
-            <button className="btn light" onClick={() => onRate(false)}>Shaky</button>
-            <button className="btn dark" onClick={() => onRate(found === true)}>Nailed it</button>
-          </div>
+          {marked && sent ? <Check word={card.word} sentence={text} found={found === true} onRate={onRate} />
+            : marked ? <div className="actions"><button className="btn dark" onClick={() => onRate(false)}>Continue</button></div>
+            : <SelfRate found={found === true} onRate={onRate} />}
+          <div ref={end} />
         </>
       ) : (
         <div className="actions">
           <button className="btn dark" disabled={!text.trim() || Boolean(stop)} onClick={check}>Check</button>
           <button className="btn plain" onClick={reveal}>Show me</button>
+          {CHECKS_ON && (
+            <p className="small check-note">
+              {signedIn ? 'Check sends your sentence to Claude, an AI by Anthropic, without your name or email. It can make mistakes.'
+                : 'Sign in to have your sentences checked.'}
+            </p>
+          )}
         </div>
       )}
     </>

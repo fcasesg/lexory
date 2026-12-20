@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { consent, setConsent } from '../lib/analytics'
+import { CHECKS_ON } from '../lib/check'
 import type { AccountState } from '../lib/useAccount'
 
 const STATUS = { saving: 'Saving...', saved: 'Progress saved', waiting: 'Will save when you are back online' }
@@ -56,6 +57,7 @@ export function Account({ state, onExit }: { state: AccountState; onExit: () => 
       <p className="small">
         Signing in stores your name, email and profile picture address with Google Firebase, and your word progress in London.
         The microphone uses your browser's speech service, which in Chrome sends audio to Google.
+        {CHECKS_ON && ' When you are signed in, sentences you write in Say it aloud are checked by Claude, an AI by Anthropic, without your name or email. The app does not keep them.'}
       </p>
       {account && (sure ? (
         <div className="card account">

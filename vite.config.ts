@@ -16,7 +16,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/__/], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
       manifest: {
         name: 'Lexory', short_name: 'Lexory', display: 'standalone', orientation: 'portrait',
-        background_color: '#ffc93c', theme_color: '#ffc93c',
+        // Android paints the strip under an installed app in one fixed colour from here, so use one that suits every screen.
+        background_color: '#221b44', theme_color: '#221b44',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mergeProgress, sameProgress } from './merge'
 import { createSyncer } from './syncer'
 import { ALIKE, cardFor, choiceOptions, deck, definitionOptions, shuffle, sortOf, splitAround, startWith, usesWord } from './deck'
+import { problemText } from './check'
 import { buildReview, buildRound, emptyProgress, practisedOn, record, setGoal, setKnown, strengthOf, type Exercise, type Progress, type Result, type WordProgress } from './schedule'
 import { dayKey, streak } from './streak'
 
@@ -298,5 +299,14 @@ describe('deck', () => {
     expect(c.choice_sentence.split('{}')).toHaveLength(2)
     expect(new Set([c.choice_answer, ...c.close_words.split(';')]).size).toBe(3)
     expect(usesWord(c.example, c.word)).toBe(true)
+  })
+})
+
+describe('sentence checks', () => {
+  it('explains each problem in plain words', () => {
+    expect(problemText({ code: 'functions/resource-exhausted', details: { reason: 'day' } })).toMatch(/today/)
+    expect(problemText({ code: 'functions/resource-exhausted', details: { reason: 'month' } })).toMatch(/month/)
+    expect(problemText({ code: 'functions/unauthenticated' })).toMatch(/Sign in/)
+    for (const e of [new Error('x'), null, { code: 'functions/unavailable' }]) expect(problemText(e)).toBe('Could not check it just now.')
   })
 })

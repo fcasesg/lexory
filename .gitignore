@@ -2,3 +2,4 @@ node_modules
 dist
 private
 .DS_Store
+firebase-debug.log
