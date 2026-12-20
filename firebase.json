@@ -4,8 +4,29 @@
       "source": "functions",
       "codebase": "default",
       "runtime": "nodejs24",
-      "ignore": ["node_modules", ".git", "test", "scripts", ".env*", ".secret.local", "*.log"],
-      "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run build"]
+      "ignore": [
+        "node_modules",
+        ".git",
+        "test",
+        "scripts",
+        ".env*",
+        ".secret.local",
+        "*.log"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run build"
+      ]
     }
-  ]
+  ],
+  "hosting": {
+    "site": "lexory",
+    "public": "hosting",
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "https://fcasesg.github.io/lexory/",
+        "type": 302
+      }
+    ]
+  }
 }
